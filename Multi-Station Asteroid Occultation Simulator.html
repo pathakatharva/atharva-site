@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Station Asteroid Occultation & 2D Profile Simulator</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Google Font: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        space: {
+                            950: '#050814',
+                            900: '#0B132B',
+                            800: '#1C2541',
+                            700: '#2A385B',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #050814;
+            color: #F8FAFC;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        /* Custom range slider styling for exhibition touchscreens */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 8px;
+            border-radius: 999px;
+            background: #2A385B;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #FFB703;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(255, 183, 3, 0.6);
+            border: 2px solid #0B132B;
+        }
+        input[type=range]:focus {
+            outline: none;
+        }
+        canvas {
+            touch-action: none; /* Enables smooth vertical dragging on touchscreens */
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-3 sm:p-5 lg:p-6">
+
+    <!-- TOP HEADER -->
+    <header class="max-w-[1600px] w-full mx-auto bg-space-900/90 border border-space-700 rounded-2xl p-4 sm:p-5 mb-4 shadow-xl">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div>
+                <div class="flex items-center gap-2.5 mb-1">
+                    <span class="inline-block w-3 h-3 rounded-full bg-amber-400 animate-pulse shadow-[0_0_8px_#fbbf24]"></span>
+                    <span class="text-xs font-mono uppercase tracking-widest text-amber-400 font-semibold">Interactive Science Exhibition Model</span>
+                </div>
+                <h1 class="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-white">
+                    Multi-Station Asteroid Occultation &amp; 2D Profile Simulator
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-4xl">
+                    Watch how an asteroid moving <strong class="text-amber-300">perpendicular</strong> across distant starlight casts a shadow across Earth stations—producing exact square-wave light dips that reconstruct the rock's hidden 2D silhouette.
+                </p>
+            </div>
+            <!-- Live Status Readout Pill -->
+            <div class="flex flex-wrap items-center gap-3 bg-space-950/80 border border-space-700 rounded-xl px-4 py-2.5 shrink-0">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Track Position</div>
+                    <div id="readout-pos" class="font-mono text-sm sm:text-base font-bold text-amber-400">0.0%</div>
+                </div>
+                <div class="h-7 w-px bg-space-700"></div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Eclipsed Stations</div>
+                    <div id="readout-eclipsed" class="font-mono text-sm sm:text-base font-bold text-rose-400">0 / 7</div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- INTERACTIVE CONTROL BAR -->
+    <section aria-label="Simulation Controls" class="max-w-[1600px] w-full mx-auto bg-space-900 border border-space-700 rounded-2xl p-3.5 sm:p-4 mb-4 shadow-lg">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-4 items-center">
+            
+            <!-- Playback & Scrubber (5 cols on xl) -->
+            <div class="xl:col-span-5 flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+                <button id="btn-play" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-space-950 font-bold text-sm flex items-center gap-2 transition shadow-md cursor-pointer shrink-0">
+                    <svg id="icon-play" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
+                    <svg id="icon-pause" class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M5.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75A.75.75 0 007.25 3h-1.5zM12.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75a.75.75 0 00-.75-.75h-1.5z"/></svg>
+                    <span id="btn-play-text">Pause</span>
+                </button>
+
+                <button id="btn-reset" class="px-3.5 py-2.5 rounded-xl bg-space-800 hover:bg-space-700 border border-space-600 text-slate-200 font-semibold text-sm transition cursor-pointer shrink-0">
+                    Reset
+                </button>
+
+                <div class="flex-1 flex items-center gap-2 min-w-[140px] bg-space-950/60 px-3 py-2 rounded-xl border border-space-700">
+                    <label for="slider-progress" class="text-xs font-semibold text-slate-300 whitespace-nowrap">Scrub:</label>
+                    <input id="slider-progress" type="range" min="0" max="1000" value="0" class="w-full">
+                </div>
+            </div>
+
+            <!-- Speed & Mystery Mode (3 cols on xl) -->
+            <div class="xl:col-span-3 flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+                <div class="flex items-center gap-2 bg-space-950/60 px-3 py-2 rounded-xl border border-space-700 flex-1">
+                    <label for="slider-speed" class="text-xs font-semibold text-slate-300">Speed:</label>
+                    <input id="slider-speed" type="range" min="0.2" max="2.5" step="0.1" value="1.0" class="w-full">
+                    <span id="label-speed" class="font-mono text-xs text-amber-400 font-bold w-8 text-right">1.0x</span>
+                </div>
+
+                <button id="btn-mystery" aria-pressed="false" class="px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition shadow-md cursor-pointer shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+                    <span id="btn-mystery-text">Mystery Mode: OFF</span>
+                </button>
+            </div>
+
+            <!-- Preset Shape & Station Count (4 cols on xl) -->
+            <div class="xl:col-span-4 flex flex-wrap sm:flex-nowrap items-center justify-end gap-2.5">
+                <div class="flex items-center gap-1.5 bg-space-950/60 px-2.5 py-1.5 rounded-xl border border-space-700 flex-1 sm:flex-initial">
+                    <label for="select-preset" class="text-xs font-semibold text-slate-400">Target:</label>
+                    <select id="select-preset" class="bg-transparent text-white text-xs sm:text-sm font-semibold focus:outline-none cursor-pointer pr-1">
+                        <option value="irregular" class="bg-space-900">1. Irregular Asteroid</option>
+                        <option value="binary" class="bg-space-900">2. Contact Binary (Arrokoth)</option>
+                        <option value="moonlet" class="bg-space-900">3. Asteroid + Moonlet</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center gap-1 bg-space-950/60 p-1 rounded-xl border border-space-700 shrink-0" role="group" aria-label="Observer Station Count">
+                    <span class="text-xs font-semibold text-slate-400 px-2">Stations:</span>
+                    <button data-stations="3" class="station-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-300 hover:bg-space-800 transition cursor-pointer">3</button>
+                    <button data-stations="5" class="station-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-300 hover:bg-space-800 transition cursor-pointer">5</button>
+                    <button data-stations="7" class="station-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-400 text-space-950 shadow transition cursor-pointer">7</button>
+                </div>
+            </div>
+
+        </div>
+    </section>
+
+    <!-- MAIN 3-PANEL SYNCHRONIZED EXHIBITION WORKSPACE -->
+    <main class="max-w-[1600px] w-full mx-auto grid grid-cols-1 lg:grid-cols-3 gap-4 flex-1">
+
+        <!-- PANEL 1: PHYSICAL GEOMETRY (TOP-DOWN VIEW) -->
+        <section class="bg-space-900 border border-space-700 rounded-2xl p-4 flex flex-col shadow-xl">
+            <div class="flex items-start justify-between gap-2 mb-2">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-white">1. Physical Geometry (Top-Down)</h2>
+                    <p class="text-xs text-slate-400">Drag asteroid vertically or watch parallel starlight sweep across Earth</p>
+                </div>
+                <span class="text-[11px] font-mono bg-space-800 text-amber-300 px-2 py-1 rounded-md border border-space-700 shrink-0">90° Transverse</span>
+            </div>
+            <div class="relative flex-1 min-h-[340px] sm:min-h-[380px] bg-space-950 rounded-xl border border-space-800 overflow-hidden">
+                <canvas id="canvas-geometry" class="w-full h-full block cursor-ns-resize"></canvas>
+            </div>
+            <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> Parallel Star Rays</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Eclipsed Station</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span> Illuminated Station</span>
+            </div>
+        </section>
+
+        <!-- PANEL 2: MULTI-STATION LIGHT CURVES (PHOTOMETRY) -->
+        <section class="bg-space-900 border border-space-700 rounded-2xl p-4 flex flex-col shadow-xl">
+            <div class="flex items-start justify-between gap-2 mb-2">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-white">2. Multi-Station Light Curves</h2>
+                    <p class="text-xs text-slate-400">Exact square-wave photometry (100% lit → 0% blocked → 100% lit)</p>
+                </div>
+                <span class="text-[11px] font-mono bg-space-800 text-sky-300 px-2 py-1 rounded-md border border-space-700 shrink-0">Photometry</span>
+            </div>
+            <div class="relative flex-1 min-h-[340px] sm:min-h-[380px] bg-space-950 rounded-xl border border-space-800 overflow-hidden">
+                <canvas id="canvas-lightcurves" class="w-full h-full block"></canvas>
+            </div>
+            <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span><strong class="text-rose-400">D</strong> = Disappearance</span>
+                <span><strong class="text-emerald-400">R</strong> = Reappearance</span>
+                <span><strong class="text-slate-300">Flat</strong> = Miss (No Eclipse)</span>
+            </div>
+        </section>
+
+        <!-- PANEL 3: 2D PROFILE RECONSTRUCTION (CHORD PLOT) -->
+        <section class="bg-space-900 border border-space-700 rounded-2xl p-4 flex flex-col shadow-xl">
+            <div class="flex items-start justify-between gap-2 mb-2">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-white">3. 2D Profile Reconstruction</h2>
+                    <p class="text-xs text-slate-400">Red chords map the limb; dashed grey lines mark outer misses</p>
+                </div>
+                <span class="text-[11px] font-mono bg-space-800 text-rose-300 px-2 py-1 rounded-md border border-space-700 shrink-0">Chord Fit</span>
+            </div>
+            <div class="relative flex-1 min-h-[340px] sm:min-h-[380px] bg-space-950 rounded-xl border border-space-800 overflow-hidden">
+                <canvas id="canvas-chords" class="w-full h-full block"></canvas>
+            </div>
+            <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-rose-500 inline-block"></span> Positive Chord</span>
+                <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 border-t border-dashed border-slate-400 inline-block"></span> Miss Boundary</span>
+                <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 border-t-2 border-dashed border-emerald-400 inline-block"></span> True Limb Outline</span>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- FOOTER EXPLANATION -->
+    <footer class="max-w-[1600px] w-full mx-auto mt-4 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-2 px-1">
+        <div>
+            <strong class="text-slate-200">Exhibition Tip:</strong> Turn on <span class="text-indigo-400 font-semibold">Mystery Mode</span> and switch between <span class="text-amber-300 font-semibold">3, 5, and 7 stations</span> to demonstrate why denser observer networks capture craters, binary lobes, and tiny moonlets.
+        </div>
+        <div class="font-mono text-[11px] text-slate-500">1:1 Parallel Starlight Geometry</div>
+    </footer>
+
+    <script>
+        /**
+         * Multi-Station Asteroid Occultation & 2D Profile Simulator
+         *
+         * Mathematical Coordinate System (Normalized World Space):
+         * - Let transverse travel coordinate `s` range from 0.0 to 1.0 as the asteroid moves
+         *   top-to-bottom across the starlight beam.
+         * - Because the star is effectively at infinity, light rays are strictly parallel
+         *   (horizontal in Panel 1).
+         * - In Panel 1 (Top-Down View):
+         *   At a given travel progress `s`, the asteroid's center is at:
+         *     x_center = 0.0 (fixed transverse rail midpoint)
+         *     y_center = Y_START + s * (Y_END - Y_START)
+         *   where Y_START = -0.46 and Y_END = +0.46 (relative to beam center y = 0).
+         * - A ray aimed at Earth Station `i` at height `y_station` intersects the asteroid
+         *   if and only if the point `(x_local, y_local)` lies inside one of the asteroid's
+         *   2D polygons, where:
+         *     y_local = y_station - y_center(s)
+         *     x_local = x_ray (since rays travel horizontally along +X, any `x` slice at
+         *               height `y_local` blocks the beam!).
+         * - Therefore, for a fixed station height `y_station`, sweeping `s` from 0 to 1
+         *   samples the horizontal chord of the asteroid at slice `y_slice = y_station - y_center(s)`!
+         *   Wait—let's verify the 2D geometry carefully!
+         *   In 2D top-down view (X = along light beam from Star to Earth, Y = transverse motion):
+         *   - The asteroid is a 2D shape in the (X, Y) plane? No! In a real occultation:
+         *     The light rays travel along the Z-axis (from Star to Earth), and the asteroid moves
+         *     across the (X, Y) sky plane!
+         *     Let's represent the asteroid's 2D sky-plane silhouette directly in (U, V) coordinates:
+         *       - V = across the station array (vertical axis on Earth screen & in 2D Profile Plot)
+         *       - U = along the direction of motion (horizontal time/position axis in Light Curves & 2D Profile Plot)
+         *     In Panel 1 (Top-Down / Side-View of the optical bench):
+         *       - Left = Star, Right = Earth vertical array of stations along V.
+         *       - The asteroid moves vertically along V (top-to-bottom across the light beam).
+         *       - As the asteroid moves vertically, its instantaneous shadow height span [V_min(s), V_max(s)]
+         *         blocks whichever stations fall inside that V interval!
+         *       - Even better: if we define the asteroid's 2D sky silhouette in (U, V) where:
+         *         U in [-0.25, +0.25] is the asteroid's dimension along its motion path, and
+         *         V in [-0.25, +0.25] is the asteroid's dimension across the observer stations,
+         *         then at travel progress `s` (corresponding to motion coordinate `u_cursor = U_START + s * (U_END - U_START)`):
+         *         The asteroid's vertical cross-section currently crossing the light beam is the slice
+         *         of the (U, V) silhouette at `u = -u_cursor`!
+         *         That way:
+         *           1. Every station `V_i` is eclipsed at exact progress `s` iff `(-u_cursor(s), V_i)` is inside the 2D (U, V) silhouette!
+         *           2. Consequently, the Disappearance (D) and Reappearance (R) times recorded at Station `V_i`
+         *              match the EXACT left and right edges of the 2D asteroid silhouette at height `V_i`!
+         *           3. The light curves in Panel 2, the shadow cast onto the stations in Panel 1, and the
+         *              reconstructed 2D silhouette in Panel 3 are 100% mathematically coupled with zero discrepancy!
+         */
+
+        // ==========================================
+        // 1. ASTEROID SHAPE DEFINITIONS (in U, V sky-plane coordinates)
+        // ==========================================
+        const PRESETS = {
+            irregular: {
+                name: "Irregular Asteroid",
+                // Returns array of closed polygons; each polygon is array of {u, v} points
+                getPolygons: () => {
+                    const pts = [];
+                    const numPts = 72;
+                    for (let i = 0; i < numPts; i++) {
+                        const theta = (i / numPts) * Math.PI * 2;
+                        // Potato-like irregular harmonic radius with a realistic crater indentation
+                        let r = 0.21
+                            + 0.032 * Math.cos(2 * theta - 0.5)
+                            + 0.022 * Math.sin(3 * theta + 0.8)
+                            - 0.018 * Math.cos(4 * theta + 0.3);
+                        // Add a crater notch near upper-right limb
+                        const craterAngle = -0.65;
+                        let diff = Math.atan2(Math.sin(theta - craterAngle), Math.cos(theta - craterAngle));
+                        if (Math.abs(diff) < 0.42) {
+                            r -= 0.036 * Math.cos((diff / 0.42) * (Math.PI / 2));
+                        }
+                        pts.push({
+                            u: r * Math.cos(theta) * 1.15,
+                            v: r * Math.sin(theta) * 0.92
+                        });
+                    }
+                    return [pts];
+                }
+            },
+            binary: {
+                name: "Contact Binary (Arrokoth)",
+                getPolygons: () => {
+                    const pts = [];
+                    const numPts = 96;
+                    for (let i = 0; i < numPts; i++) {
+                        const theta = (i / numPts) * Math.PI * 2;
+                        // Bilobed "snowman" silhouette oriented diagonally across stations
+                        const rot = -0.35;
+                        // Parametric peanut / contact binary curve
+                        const cosT = Math.cos(theta);
+                        const sinT = Math.sin(theta);
+                        // Waist pinch along minor axis
+                        const rBase = 0.22 * (0.68 + 0.36 * Math.cos(2 * theta) + 0.08 * Math.cos(theta));
+                        const uRaw = rBase * cosT * 1.18;
+                        const vRaw = rBase * sinT * 0.88;
+                        pts.push({
+                            u: uRaw * Math.cos(rot) - vRaw * Math.sin(rot),
+                            v: uRaw * Math.sin(rot) + vRaw * Math.cos(rot)
+                        });
+                    }
+                    return [pts];
+                }
+            },
+            moonlet: {
+                name: "Asteroid + Moonlet",
+                getPolygons: () => {
+                    // Primary body shifted slightly left (-u), small moonlet shifted right (+u) and slightly down (+v)
+                    const primary = [];
+                    const numPts = 64;
+                    for (let i = 0; i < numPts; i++) {
+                        const theta = (i / numPts) * Math.PI * 2;
+                        const r = 0.175 + 0.02 * Math.cos(2 * theta + 0.4) + 0.012 * Math.sin(3 * theta);
+                        primary.push({
+                            u: -0.07 + r * Math.cos(theta),
+                            v: -0.02 + r * Math.sin(theta) * 0.95
+                        });
+                    }
+                    const moonlet = [];
+                    for (let i = 0; i < 36; i++) {
+                        const theta = (i / 36) * Math.PI * 2;
+                        const r = 0.048 + 0.004 * Math.cos(2 * theta);
+                        moonlet.push({
+                            u: 0.21 + r * Math.cos(theta),
+                            v: 0.075 + r * Math.sin(theta)
+                        });
+                    }
+                    return [primary, moonlet];
+                }
+            }
+        };
+
+        // Standard ray-casting point-in-polygon test in (u, v) space
+        function isPointInPolygon(u, v, poly) {
+            let inside = false;
+            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+                const ui = poly[i].u, vi = poly[i].v;
+                const uj = poly[j].u, vj = poly[j].v;
+                const intersect = ((vi > v) !== (vj > v)) &&
+                    (u < (uj - ui) * (v - vi) / ((vj - vi) || 1e-12) + ui);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        }
+
+        function isPointInAsteroid(u, v, polygons) {
+            for (let p = 0; p < polygons.length; p++) {
+                if (isPointInPolygon(u, v, polygons[p])) return true;
+            }
+            return false;
+        }
+
+        // ==========================================
+        // 2. SIMULATION STATE & PRECOMPUTED PHOTOMETRY
+        // ==========================================
+        const U_MIN = -0.44;
+        const U_MAX = 0.44;
+        const SAMPLES = 600; // High-resolution time/position steps across [0, 1]
+
+        const state = {
+            isPlaying: true,
+            progress: 0.0,       // Normalized [0, 1] sweep progress
+            speed: 1.0,          // Sweep speed multiplier
+            mysteryMode: false,  // Hides true asteroid in Panel 1 & dashed outline in Panel 3
+            presetKey: 'irregular',
+            stationCount: 7,
+            polygons: PRESETS.irregular.getPolygons(),
+            stations: [],        // Array of { index, label, v, fluxHistory, segments: [{d, r}] }
+            isDragging: false,
+            lastFrameTime: null
+        };
+
+        /**
+         * Recomputes station positions and exact light curve histories for the current
+         * asteroid preset and station count.
+         */
+        function recomputeSimulationData() {
+            state.polygons = PRESETS[state.presetKey].getPolygons();
+            const count = state.stationCount;
+            // Span stations evenly from v = -0.27 (top) to v = +0.27 (bottom)
+            const vSpan = 0.27;
+            const stations = [];
+
+            for (let i = 0; i < count; i++) {
+                const v = count === 1 ? 0 : -vSpan + (2 * vSpan * i) / (count - 1);
+                const fluxHistory = new Float32Array(SAMPLES + 1);
+                const segments = [];
+                let inEclipse = false;
+                let currentD = null;
+
+                for (let k = 0; k <= SAMPLES; k++) {
+                    const s = k / SAMPLES;
+                    // At progress s, the slice of the asteroid passing the beam is u = U_MIN + s * (U_MAX - U_MIN)
+                    const u = U_MIN + s * (U_MAX - U_MIN);
+                    const blocked = isPointInAsteroid(u, v, state.polygons);
+                    fluxHistory[k] = blocked ? 0.0 : 1.0;
+
+                    if (blocked && !inEclipse) {
+                        inEclipse = true;
+                        currentD = s;
+                    } else if (!blocked && inEclipse) {
+                        inEclipse = false;
+                        segments.push({ d: currentD, r: s });
+                        currentD = null;
+                    }
+                }
+                if (inEclipse && currentD !== null) {
+                    segments.push({ d: currentD, r: 1.0 });
+                }
+
+                stations.push({
+                    index: i,
+                    label: `Station ${i + 1}`,
+                    v,
+                    fluxHistory,
+                    segments
+                });
+            }
+            state.stations = stations;
+        }
+
+        // ==========================================
+        // 3. CANVAS SETUP & HIGH-DPI SCALING
+        // ==========================================
+        const canvasGeo = document.getElementById('canvas-geometry');
+        const canvasLC = document.getElementById('canvas-lightcurves');
+        const canvasChords = document.getElementById('canvas-chords');
+
+        const ctxGeo = canvasGeo.getContext('2d');
+        const ctxLC = canvasLC.getContext('2d');
+        const ctxChords = canvasChords.getContext('2d');
+
+        function resizeCanvas(canvas) {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const w = Math.max(100, Math.floor(rect.width));
+            const h = Math.max(100, Math.floor(rect.height));
+            if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+                canvas.width = Math.floor(w * dpr);
+                canvas.height = Math.floor(h * dpr);
+            }
+            const ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            return { w, h };
+        }
+
+        // ==========================================
+        // 4. PANEL 1 RENDERER: PHYSICAL GEOMETRY
+        // ==========================================
+        function renderGeometry() {
+            const { w, h } = resizeCanvas(canvasGeo);
+            const ctx = ctxGeo;
+            ctx.clearRect(0, 0, w, h);
+
+            // Subtle background starfield
+            ctx.fillStyle = '#050814';
+            ctx.fillRect(0, 0, w, h);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            const bgStars = [[0.18,0.12],[0.32,0.85],[0.64,0.15],[0.76,0.88],[0.42,0.22],[0.24,0.68],[0.71,0.34]];
+            bgStars.forEach(([sx, sy]) => {
+                ctx.beginPath();
+                ctx.arc(sx * w, sy * h, 1.1, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Key X positions
+            const starX = Math.max(38, w * 0.09);
+            const trackX = w * 0.45;
+            const earthX = w - Math.max(76, w * 0.18);
+
+            // Vertical mapping: v in [-0.46, +0.46] maps to canvas Y [padY, h - padY]
+            const padY = 34;
+            const usableH = h - padY * 2;
+            const vToY = (v) => padY + ((v + 0.46) / 0.92) * usableH;
+
+            // Current slice u corresponding to progress s
+            const currentU = U_MIN + state.progress * (U_MAX - U_MIN);
+
+            // 1. Draw Transverse Guide Rail at trackX
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(trackX, padY - 10);
+            ctx.lineTo(trackX, h - padY + 10);
+            ctx.stroke();
+
+            // Tick marks along transverse track
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 1;
+            for (let t = 0; t <= 20; t++) {
+                const ty = (padY - 10) + (t / 20) * (usableH + 20);
+                ctx.beginPath();
+                ctx.moveTo(trackX - 5, ty);
+                ctx.lineTo(trackX + 5, ty);
+                ctx.stroke();
+            }
+
+            // Motion direction indicator arrow near top of track
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '600 10px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('MOTION ↓', trackX, 16);
+
+            // 2. Draw Parallel Starlight Rays & Shadow Casting for each Station + Ambient Beam
+            const beamTopY = vToY(-0.32);
+            const beamBotY = vToY(0.32);
+            const beamGrad = ctx.createLinearGradient(starX, 0, earthX, 0);
+            beamGrad.addColorStop(0, 'rgba(255, 183, 3, 0.16)');
+            beamGrad.addColorStop(1, 'rgba(255, 183, 3, 0.05)');
+            ctx.fillStyle = beamGrad;
+            ctx.fillRect(starX, beamTopY, earthX - starX, beamBotY - beamTopY);
+
+            // Fine shadow sampling across vertical span so the shadow band on screen is exact
+            const shadowSteps = 140;
+            const stepH = (beamBotY - beamTopY) / shadowSteps;
+            for (let j = 0; j < shadowSteps; j++) {
+                const yMid = beamTopY + (j + 0.5) * stepH;
+                const vSample = ((yMid - padY) / usableH) * 0.92 - 0.46;
+                if (isPointInAsteroid(currentU, vSample, state.polygons)) {
+                    // Cast dark shadow from trackX to earthX
+                    ctx.fillStyle = 'rgba(5, 8, 20, 0.88)';
+                    ctx.fillRect(trackX, beamTopY + j * stepH, earthX - trackX, stepH + 0.6);
+                }
+            }
+
+            // Draw explicit rays aimed at each observer station
+            let eclipsedCount = 0;
+            state.stations.forEach((stn) => {
+                const sy = vToY(stn.v);
+                const isBlocked = isPointInAsteroid(currentU, stn.v, state.polygons);
+                if (isBlocked) eclipsedCount++;
+
+                // Ray from Star to Track
+                ctx.strokeStyle = 'rgba(255, 183, 3, 0.55)';
+                ctx.lineWidth = 1.4;
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath();
+                ctx.moveTo(starX + 10, sy);
+                ctx.lineTo(trackX, sy);
+                ctx.stroke();
+
+                // Ray from Track to Earth Station
+                if (isBlocked) {
+                    ctx.strokeStyle = 'rgba(244, 63, 94, 0.35)';
+                    ctx.setLineDash([2, 4]);
+                } else {
+                    ctx.strokeStyle = 'rgba(255, 183, 3, 0.55)';
+                    ctx.setLineDash([4, 3]);
+                }
+                ctx.beginPath();
+                ctx.moveTo(trackX, sy);
+                ctx.lineTo(earthX - 6, sy);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            });
+
+            // 3. Draw Distant Star on Left
+            const starMidY = h * 0.5;
+            const glow = ctx.createRadialGradient(starX, starMidY, 2, starX, starMidY, 26);
+            glow.addColorStop(0, '#FFFBEB');
+            glow.addColorStop(0.35, '#FFB703');
+            glow.addColorStop(1, 'rgba(255, 183, 3, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(starX, starMidY, 26, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(starX, starMidY, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#FCD34D';
+            ctx.font = '700 11px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('STAR', starX, starMidY + 34);
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '500 9px Inter, sans-serif';
+            ctx.fillText('(Parallel Rays)', starX, starMidY + 46);
+
+            // 4. Draw Earth Observer Screen & Stations on Right
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(earthX, padY - 12);
+            ctx.lineTo(earthX, h - padY + 12);
+            ctx.stroke();
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('EARTH', earthX, 16);
+
+            state.stations.forEach((stn, idx) => {
+                const sy = vToY(stn.v);
+                const isBlocked = isPointInAsteroid(currentU, stn.v, state.polygons);
+
+                // Station sensor dot
+                ctx.fillStyle = isBlocked ? '#F43F5E' : '#10B981';
+                ctx.beginPath();
+                ctx.arc(earthX, sy, 5.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#050814';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // Station label
+                ctx.fillStyle = isBlocked ? '#FDA4AF' : '#E2E8F0';
+                ctx.font = '600 10.5px JetBrains Mono, monospace';
+                ctx.textAlign = 'left';
+                ctx.fillText(`S${idx + 1}`, earthX + 10, sy + 3.5);
+            });
+
+            // 5. Draw Asteroid Carriage & Cross-Section / Silhouette at Track
+            // Visual vertical position of the asteroid center moves top-to-bottom with state.progress
+            const asteroidCenterY = padY + state.progress * usableH;
+
+            // Carriage slider block
+            ctx.fillStyle = '#64748B';
+            ctx.fillRect(trackX - 7, asteroidCenterY - 12, 14, 24);
+
+            if (state.mysteryMode) {
+                // Mystery Shroud Box hiding the true asteroid geometry
+                const boxW = 48;
+                const boxH = usableH * 0.42;
+                ctx.fillStyle = '#1E1B4B';
+                ctx.strokeStyle = '#818CF8';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 3]);
+                ctx.beginPath();
+                ctx.roundRect(trackX - boxW / 2, asteroidCenterY - boxH / 2, boxW, boxH, 8);
+                ctx.fill();
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = '#C7D2FE';
+                ctx.font = '800 18px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('?', trackX, asteroidCenterY + 6);
+            } else {
+                // Draw true 2D asteroid silhouette centered at (trackX, asteroidCenterY)
+                // Scaled so vertical span matches v-axis scale
+                const scaleV = usableH / 0.92;
+                const scaleU = scaleV * 0.55; // Foreshortened horizontally on the optical bench
+
+                state.polygons.forEach((poly) => {
+                    ctx.fillStyle = '#334155';
+                    ctx.strokeStyle = '#F8FAFC';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    poly.forEach((pt, i) => {
+                        const px = trackX + pt.u * scaleU;
+                        const py = asteroidCenterY + pt.v * scaleV;
+                        if (i === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    });
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                });
+
+                // Highlight the active vertical chord slice currently intersecting the beam
+                ctx.strokeStyle = '#F43F5E';
+                ctx.lineWidth = 3;
+                for (let j = 0; j < shadowSteps; j++) {
+                    const yMid = beamTopY + (j + 0.5) * stepH;
+                    const vSample = ((yMid - padY) / usableH) * 0.92 - 0.46;
+                    if (isPointInAsteroid(currentU, vSample, state.polygons)) {
+                        ctx.beginPath();
+                        ctx.moveTo(trackX, beamTopY + j * stepH);
+                        ctx.lineTo(trackX, beamTopY + (j + 1) * stepH);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // Update header readouts
+            document.getElementById('readout-pos').textContent = `${(state.progress * 100).toFixed(1)}%`;
+            document.getElementById('readout-eclipsed').textContent = `${eclipsedCount} / ${state.stationCount}`;
+        }
+
+        // ==========================================
+        // 5. PANEL 2 RENDERER: MULTI-STATION LIGHT CURVES
+        // ==========================================
+        function renderLightCurves() {
+            const { w, h } = resizeCanvas(canvasLC);
+            const ctx = ctxLC;
+            ctx.clearRect(0, 0, w, h);
+
+            ctx.fillStyle = '#050814';
+            ctx.fillRect(0, 0, w, h);
+
+            const leftPad = 62;
+            const rightPad = 18;
+            const topPad = 24;
+            const botPad = 28;
+            const plotW = w - leftPad - rightPad;
+            const plotH = h - topPad - botPad;
+
+            const count = state.stationCount;
+            const rowH = plotH / count;
+            const cursorIdx = Math.round(state.progress * SAMPLES);
+            const cursorX = leftPad + state.progress * plotW;
+
+            // Vertical grid lines (Time / Track Progress)
+            ctx.strokeStyle = '#1E293B';
+            ctx.lineWidth = 1;
+            for (let g = 0; g <= 10; g++) {
+                const gx = leftPad + (g / 10) * plotW;
+                ctx.beginPath();
+                ctx.moveTo(gx, topPad);
+                ctx.lineTo(gx, topPad + plotH);
+                ctx.stroke();
+            }
+
+            // Draw each station's stacked light curve
+            state.stations.forEach((stn, i) => {
+                const rowTop = topPad + i * rowH;
+                const y100 = rowTop + rowH * 0.24; // 100% Starlight baseline
+                const y0 = rowTop + rowH * 0.78;   // 0% Starlight (eclipsed)
+
+                // Row separator
+                ctx.strokeStyle = '#0F172A';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(leftPad, rowTop + rowH);
+                ctx.lineTo(leftPad + plotW, rowTop + rowH);
+                ctx.stroke();
+
+                // Faint reference 100% and 0% guide lines
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+                ctx.setLineDash([2, 3]);
+                ctx.beginPath();
+                ctx.moveTo(leftPad, y100);
+                ctx.lineTo(leftPad + plotW, y100);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Station Label & Flux %
+                const currentFlux = stn.fluxHistory[cursorIdx];
+                ctx.fillStyle = currentFlux < 0.5 ? '#FDA4AF' : '#E2E8F0';
+                ctx.font = '700 11px JetBrains Mono, monospace';
+                ctx.textAlign = 'right';
+                ctx.fillText(`Stn ${i + 1}`, leftPad - 10, (y100 + y0) * 0.5 + 4);
+
+                // Future unrecorded preview trace (dim dashed)
+                ctx.strokeStyle = 'rgba(100, 116, 139, 0.25)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                for (let k = cursorIdx; k <= SAMPLES; k++) {
+                    const px = leftPad + (k / SAMPLES) * plotW;
+                    const py = stn.fluxHistory[k] > 0.5 ? y100 : y0;
+                    if (k === cursorIdx) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+
+                // Recorded light curve up to cursorIdx
+                const hasDip = stn.segments.some(seg => seg.d <= state.progress);
+                ctx.strokeStyle = hasDip ? '#F43F5E' : '#38BDF8';
+                ctx.lineWidth = 2.4;
+                ctx.beginPath();
+                for (let k = 0; k <= cursorIdx; k++) {
+                    const px = leftPad + (k / SAMPLES) * plotW;
+                    const py = stn.fluxHistory[k] > 0.5 ? y100 : y0;
+                    if (k === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+
+                // Annotate D and R markers once passed
+                stn.segments.forEach((seg) => {
+                    if (state.progress >= seg.d) {
+                        const dx = leftPad + seg.d * plotW;
+                        ctx.fillStyle = '#FDA4AF';
+                        ctx.font = '700 9.5px JetBrains Mono, monospace';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('D', dx, y0 + 11);
+                    }
+                    if (state.progress >= seg.r) {
+                        const rx = leftPad + seg.r * plotW;
+                        ctx.fillStyle = '#6EE7B7';
+                        ctx.font = '700 9.5px JetBrains Mono, monospace';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('R', rx, y0 + 11);
+                    }
+                });
+
+                // Live readout dot on current cursor
+                const curY = currentFlux > 0.5 ? y100 : y0;
+                ctx.fillStyle = currentFlux < 0.5 ? '#F43F5E' : '#10B981';
+                ctx.beginPath();
+                ctx.arc(cursorX, curY, 3.8, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Vertical Time/Position Cursor Line across all tracks
+            ctx.strokeStyle = '#FFB703';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(cursorX, topPad - 4);
+            ctx.lineTo(cursorX, topPad + plotH + 4);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Axis Labels
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '600 10.5px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Time / Asteroid Track Position →', leftPad + plotW / 2, h - 8);
+        }
+
+        // ==========================================
+        // 6. PANEL 3 RENDERER: 2D PROFILE RECONSTRUCTION
+        // ==========================================
+        function renderChordPlot() {
+            const { w, h } = resizeCanvas(canvasChords);
+            const ctx = ctxChords;
+            ctx.clearRect(0, 0, w, h);
+
+            ctx.fillStyle = '#050814';
+            ctx.fillRect(0, 0, w, h);
+
+            const leftPad = 56;
+            const rightPad = 22;
+            const topPad = 24;
+            const botPad = 28;
+            const availW = w - leftPad - rightPad;
+            const availH = h - topPad - botPad;
+
+            // Enforce 1:1 square aspect ratio in (U, V) sky coordinates so silhouette is geometrically true!
+            // U spans [U_MIN, U_MAX] = 0.88 units; V spans [-0.34, +0.34] = 0.68 units
+            const uSpan = U_MAX - U_MIN; // 0.88
+            const vSpanTotal = 0.68;     // [-0.34, +0.34]
+            const scale = Math.min(availW / uSpan, availH / vSpanTotal);
+
+            const centerX = leftPad + availW / 2;
+            const centerY = topPad + availH / 2;
+
+            const uToX = (u) => centerX + u * scale;
+            const vToY = (v) => centerY + v * scale;
+            const sToX = (s) => uToX(U_MIN + s * uSpan);
+
+            // Background proportional coordinate grid
+            const gridMinX = uToX(U_MIN);
+            const gridMaxX = uToX(U_MAX);
+            const gridMinY = vToY(-0.34);
+            const gridMaxY = vToY(0.34);
+
+            ctx.fillStyle = '#080D1E';
+            ctx.fillRect(gridMinX, gridMinY, gridMaxX - gridMinX, gridMaxY - gridMinY);
+
+            ctx.strokeStyle = '#1E293B';
+            ctx.lineWidth = 1;
+            const gridStep = 0.08 * scale;
+            for (let gx = centerX; gx <= gridMaxX; gx += gridStep) {
+                ctx.beginPath(); ctx.moveTo(gx, gridMinY); ctx.lineTo(gx, gridMaxY); ctx.stroke();
+            }
+            for (let gx = centerX - gridStep; gx >= gridMinX; gx -= gridStep) {
+                ctx.beginPath(); ctx.moveTo(gx, gridMinY); ctx.lineTo(gx, gridMaxY); ctx.stroke();
+            }
+            for (let gy = centerY; gy <= gridMaxY; gy += gridStep) {
+                ctx.beginPath(); ctx.moveTo(gridMinX, gy); ctx.lineTo(gridMaxX, gy); ctx.stroke();
+            }
+            for (let gy = centerY - gridStep; gy >= gridMinY; gy -= gridStep) {
+                ctx.beginPath(); ctx.moveTo(gridMinX, gy); ctx.lineTo(gridMaxX, gy); ctx.stroke();
+            }
+
+            ctx.strokeStyle = '#334155';
+            ctx.strokeRect(gridMinX, gridMinY, gridMaxX - gridMinX, gridMaxY - gridMinY);
+
+            // Collect recorded chord endpoints to construct the reconstructed 2D polygon
+            const leftLimbPts = [];  // (x, y) of Disappearance points top-to-bottom
+            const rightLimbPts = []; // (x, y) of Reappearance points top-to-bottom
+
+            state.stations.forEach((stn) => {
+                const sy = vToY(stn.v);
+                // Filter segments that have started by current progress
+                const activeSegs = stn.segments
+                    .filter(seg => state.progress >= seg.d)
+                    .map(seg => ({
+                        d: seg.d,
+                        r: Math.min(state.progress, seg.r),
+                        complete: state.progress >= seg.r
+                    }));
+
+                if (activeSegs.length > 0) {
+                    // Use outer envelope of active segments on this track for primary limb polygon
+                    const firstD = activeSegs[0].d;
+                    const lastR = activeSegs[activeSegs.length - 1].r;
+                    leftLimbPts.push({ x: sToX(firstD), y: sy });
+                    rightLimbPts.push({ x: sToX(lastR), y: sy });
+                }
+            });
+
+            // Draw Reconstructed 2D Polygon from Chord Endpoints (when at least 2 chords exist)
+            if (leftLimbPts.length >= 2) {
+                const polyPts = [...leftLimbPts, ...rightLimbPts.slice().reverse()];
+                ctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
+                ctx.strokeStyle = 'rgba(251, 113, 133, 0.85)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                polyPts.forEach((pt, idx) => {
+                    if (idx === 0) ctx.moveTo(pt.x, pt.y);
+                    else ctx.lineTo(pt.x, pt.y);
+                });
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            // If Mystery Mode is OFF, overlay True Asteroid Silhouette Outline in dashed emerald green
+            if (!state.mysteryMode) {
+                state.polygons.forEach((poly) => {
+                    ctx.strokeStyle = '#10B981';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([5, 4]);
+                    ctx.beginPath();
+                    poly.forEach((pt, idx) => {
+                        const px = uToX(pt.u);
+                        const py = vToY(pt.v);
+                        if (idx === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    });
+                    ctx.closePath();
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                });
+            }
+
+            // Draw Station Tracks, Miss Lines, and Positive Red Chords
+            const sweepX = sToX(state.progress);
+
+            state.stations.forEach((stn, i) => {
+                const sy = vToY(stn.v);
+
+                // Station track baseline
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(gridMinX, sy);
+                ctx.lineTo(gridMaxX, sy);
+                ctx.stroke();
+
+                // Station Label
+                ctx.fillStyle = '#CBD5E1';
+                ctx.font = '700 10.5px JetBrains Mono, monospace';
+                ctx.textAlign = 'right';
+                ctx.fillText(`Stn ${i + 1}`, gridMinX - 8, sy + 3.5);
+
+                const activeSegs = stn.segments.filter(seg => state.progress >= seg.d);
+
+                if (activeSegs.length === 0) {
+                    // Draw dashed MISS line up to current sweep position
+                    ctx.strokeStyle = '#64748B';
+                    ctx.lineWidth = 1.4;
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(gridMinX, sy);
+                    ctx.lineTo(sweepX, sy);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    if (state.progress > 0.85) {
+                        ctx.fillStyle = '#64748B';
+                        ctx.font = '600 9px JetBrains Mono, monospace';
+                        ctx.textAlign = 'left';
+                        ctx.fillText('MISS', gridMinX + 6, sy - 4);
+                    }
+                } else {
+                    // Draw solid high-contrast RED chords for each eclipse interval
+                    activeSegs.forEach((seg) => {
+                        const x1 = sToX(seg.d);
+                        const x2 = sToX(Math.min(state.progress, seg.r));
+
+                        ctx.strokeStyle = '#F43F5E';
+                        ctx.lineWidth = 4;
+                        ctx.beginPath();
+                        ctx.moveTo(x1, sy);
+                        ctx.lineTo(x2, sy);
+                        ctx.stroke();
+
+                        // Disappearance endpoint dot
+                        ctx.fillStyle = '#FFFFFF';
+                        ctx.beginPath();
+                        ctx.arc(x1, sy, 3.5, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.strokeStyle = '#F43F5E';
+                        ctx.lineWidth = 1.5;
+                        ctx.stroke();
+
+                        // Reappearance endpoint dot (once reappeared)
+                        if (state.progress >= seg.r) {
+                            ctx.fillStyle = '#FFFFFF';
+                            ctx.beginPath();
+                            ctx.arc(x2, sy, 3.5, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.strokeStyle = '#F43F5E';
+                            ctx.lineWidth = 1.5;
+                            ctx.stroke();
+                        }
+                    });
+                }
+            });
+
+            // Sweep Scanline
+            ctx.strokeStyle = 'rgba(255, 183, 3, 0.6)';
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.moveTo(sweepX, gridMinY);
+            ctx.lineTo(sweepX, gridMaxY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Bottom Axis Caption
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '600 10.5px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('1:1 Proportional Sky-Plane Reconstruction (km / scaled units)', centerX, h - 8);
+        }
+
+        function renderAll() {
+            renderGeometry();
+            renderLightCurves();
+            renderChordPlot();
+        }
+
+        // ==========================================
+        // 7. ANIMATION LOOP & INTERACTIVE CONTROLS
+        // ==========================================
+        const btnPlay = document.getElementById('btn-play');
+        const btnPlayText = document.getElementById('btn-play-text');
+        const iconPlay = document.getElementById('icon-play');
+        const iconPause = document.getElementById('icon-pause');
+        const btnReset = document.getElementById('btn-reset');
+        const sliderProgress = document.getElementById('slider-progress');
+        const sliderSpeed = document.getElementById('slider-speed');
+        const labelSpeed = document.getElementById('label-speed');
+        const btnMystery = document.getElementById('btn-mystery');
+        const btnMysteryText = document.getElementById('btn-mystery-text');
+        const selectPreset = document.getElementById('select-preset');
+        const stationBtns = document.querySelectorAll('.station-btn');
+
+        function setPlaying(play) {
+            state.isPlaying = play;
+            btnPlayText.textContent = play ? 'Pause' : 'Play';
+            iconPlay.classList.toggle('hidden', play);
+            iconPause.classList.toggle('hidden', !play);
+            if (play) state.lastFrameTime = performance.now();
+        }
+
+        btnPlay.addEventListener('click', () => {
+            if (!state.isPlaying && state.progress >= 0.999) {
+                state.progress = 0.0;
+            }
+            setPlaying(!state.isPlaying);
+        });
+
+        btnReset.addEventListener('click', () => {
+            state.progress = 0.0;
+            sliderProgress.value = 0;
+            renderAll();
+        });
+
+        sliderProgress.addEventListener('input', (e) => {
+            setPlaying(false);
+            state.progress = parseInt(e.target.value, 10) / 1000;
+            renderAll();
+        });
+
+        sliderSpeed.addEventListener('input', (e) => {
+            state.speed = parseFloat(e.target.value);
+            labelSpeed.textContent = `${state.speed.toFixed(1)}x`;
+        });
+
+        btnMystery.addEventListener('click', () => {
+            state.mysteryMode = !state.mysteryMode;
+            btnMystery.setAttribute('aria-pressed', String(state.mysteryMode));
+            btnMysteryText.textContent = state.mysteryMode ? 'Mystery Mode: ON' : 'Mystery Mode: OFF';
+            btnMystery.classList.toggle('bg-amber-500', state.mysteryMode);
+            btnMystery.classList.toggle('text-space-950', state.mysteryMode);
+            btnMystery.classList.toggle('bg-indigo-600', !state.mysteryMode);
+            btnMystery.classList.toggle('text-white', !state.mysteryMode);
+            renderAll();
+        });
+
+        selectPreset.addEventListener('change', (e) => {
+            state.presetKey = e.target.value;
+            recomputeSimulationData();
+            state.progress = 0.0;
+            sliderProgress.value = 0;
+            setPlaying(true);
+            renderAll();
+        });
+
+        stationBtns.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const count = parseInt(btn.getAttribute('data-stations'), 10);
+                state.stationCount = count;
+                stationBtns.forEach(b => {
+                    const active = parseInt(b.getAttribute('data-stations'), 10) === count;
+                    b.classList.toggle('bg-amber-400', active);
+                    b.classList.toggle('text-space-950', active);
+                    b.classList.toggle('shadow', active);
+                    b.classList.toggle('text-slate-300', !active);
+                });
+                recomputeSimulationData();
+                renderAll();
+            });
+        });
+
+        // Direct Mouse & Touch Vertical Dragging on Panel 1 Canvas
+        function updateProgressFromPointer(clientY) {
+            const rect = canvasGeo.getBoundingClientRect();
+            const padY = 34;
+            const usableH = Math.max(20, rect.height - padY * 2);
+            const relY = clientY - rect.top - padY;
+            state.progress = Math.max(0, Math.min(1, relY / usableH));
+            sliderProgress.value = Math.round(state.progress * 1000);
+            renderAll();
+        }
+
+        canvasGeo.addEventListener('pointerdown', (e) => {
+            state.isDragging = true;
+            setPlaying(false);
+            canvasGeo.setPointerCapture(e.pointerId);
+            updateProgressFromPointer(e.clientY);
+        });
+
+        canvasGeo.addEventListener('pointermove', (e) => {
+            if (!state.isDragging) return;
+            updateProgressFromPointer(e.clientY);
+        });
+
+        canvasGeo.addEventListener('pointerup', (e) => {
+            if (state.isDragging) {
+                state.isDragging = false;
+                canvasGeo.releasePointerCapture(e.pointerId);
+            }
+        });
+
+        // Main animation loop
+        function animate(now) {
+            if (state.isPlaying && !state.isDragging) {
+                if (state.lastFrameTime !== null) {
+                    const dt = (now - state.lastFrameTime) / 1000;
+                    // Full sweep takes ~6.5 seconds at 1.0x speed
+                    state.progress += (dt * state.speed) / 6.5;
+                    if (state.progress >= 1.0) {
+                        state.progress = 0.0; // Continuous loop for exhibition display
+                    }
+                    sliderProgress.value = Math.round(state.progress * 1000);
+                }
+                state.lastFrameTime = now;
+                renderAll();
+            } else {
+                state.lastFrameTime = now;
+            }
+            requestAnimationFrame(animate);
+        }
+
+        window.addEventListener('resize', renderAll);
+
+        // Initialize on load
+        window.onload = function () {
+            recomputeSimulationData();
+            renderAll();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
